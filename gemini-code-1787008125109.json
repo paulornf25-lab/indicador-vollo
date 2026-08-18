@@ -1,0 +1,12 @@
+{
+  "name": "indicador-pro-vollo",
+  "version": "1.0.0",
+  "description": "Painel de Confluências para Vollo Global",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}

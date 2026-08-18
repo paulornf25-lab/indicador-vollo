@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Indicador Pro + Fibonacci - Vollo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen p-4 flex items-center justify-center">
+
+  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6">
+    
+    <!-- Cabeçalho -->
+    <div class="flex justify-between items-center border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-xl font-black text-emerald-400">INDICADOR PRO + FIBO</h1>
+        <p class="text-xs text-slate-400">Análise de Confluências | Vollo</p>
+      </div>
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Ao Vivo
+      </span>
+    </div>
+
+    <!-- Card de Sinal -->
+    <div id="card-status" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5 text-center transition-all">
+      <div class="flex justify-between items-center text-xs text-slate-400 mb-2">
+        <span>Par: <strong class="text-slate-200">BTC/USDT</strong></span>
+        <span>Timeframe: <strong class="text-slate-200">M1 (1 Minuto)</strong></span>
+      </div>
+
+      <div id="sinal-texto" class="text-2xl font-black text-amber-400 my-3">
+        ANALISANDO MERCADO...
+      </div>
+
+      <div class="flex justify-center items-center gap-2 text-sm text-slate-300">
+        <span>Confluências Detectadas:</span>
+        <span id="confluencias-num" class="font-bold text-emerald-400 text-base">0/7</span>
+      </div>
+      
+      <!-- Indicador de zona Fibonacci -->
+      <p id="fibo-status" class="text-[11px] text-slate-400 mt-2 font-mono">Calculando Zona Fibo...</p>
+    </div>
+
+    <!-- Gestão de Banca -->
+    <div class="grid grid-cols-2 gap-3">
+      <div class="bg-slate-800/40 border border-slate-800 p-3 rounded-lg">
+        <p class="text-xs text-slate-400">Saldo Atual</p>
+        <p class="text-lg font-bold text-slate-100">R$ 1.000,00</p>
+      </div>
+      <div class="bg-slate-800/40 border border-slate-800 p-3 rounded-lg">
+        <p class="text-xs text-slate-400">Gestão de Risco</p>
+        <p class="text-lg font-bold text-emerald-400">Conservadora</p>
+      </div>
+    </div>
+
+    <!-- Aviso Legal -->
+    <p class="text-[10px] text-slate-500 text-center">
+      * Análise combinada: Médias Móveis, Momentum e Retratação de Fibonacci (38.2%, 50%, 61.8%).
+    </p>
+
+  </div>
+
+  <!-- SCRIPT DE CÁLCULO, FIBONACCI E WEBSOCKET -->
+  <script>
+    const websocketUrl = 'wss://stream.binance.com:9443/ws/btcusdt@kline_1m';
+    const ws = new WebSocket(websocketUrl);
+    
+    let fechamentos = [];
+    let maximas = [];
+    let minimas = [];
+
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      const candle = data.k;
+      const precoAtual = parseFloat(candle.c);
+      const maximaAtual = parseFloat(candle.h);
+      const minimaAtual = parseFloat(candle.l);
+
+      // Atualiza o histórico a cada fechamento de vela
+      if (candle.x) {
+        fechamentos.push(precoAtual);
+        maximas.push(maximaAtual);
+        minimas.push(minimaAtual);
+
+        if (fechamentos.length > 50) {
+          fechamentos.shift();
+          maximas.shift();
+          minimas.shift();
+        }
+      }
+
+      // Executa o cálculo com pelo menos 20 velas na memória
+      if (fechamentos.length >= 20) {
+        analisarConfluencias(
+          precoAtual, 
+          [...fechamentos, precoAtual], 
+          [...maximas, maximaAtual], 
+          [...minimas, minimaAtual]
+        );
+      }
+    };
+
+    function analisarConfluencias(precoAtual, historico, maxs, mins) {
+      let pontosCompra = 0;
+      let pontosVenda = 0;
+
+      // --- CÁLCULO DE FIBONACCI (Últimas 20 Velas) ---
+      const topoFibo = Math.max(...maxs.slice(-20));
+      const fundoFibo = Math.min(...mins.slice(-20));
+      const amplitude = topoFibo - fundoFibo;
+
+      // Níveis de Retratação de Fibonacci em relação à pernada
+      const fibo38 = topoFibo - (amplitude * 0.382);
+      const fibo50 = topoFibo - (amplitude * 0.500);
+      const fibo61 = topoFibo - (amplitude * 0.618);
+
+      // Margem de tolerância (0.02% do preço) para considerar que o preço "tocou" na Fibo
+      const tolerancia = precoAtual * 0.0002;
+
+      let FiboInfo = "Fora da Zona Fibo";
+
+      // Validação de Fibonacci para COMPRA (Preço corrigiu até área de suporte Fibo)
+      if (Math.abs(precoAtual - fibo61) <= tolerancia || Math.abs(precoAtual - fibo50) <= tolerancia) {
+        pontosCompra += 2; // Dá peso duplo se estiver na Fibo de 50% ou 61.8%
+        FiboInfo = "🎯 Suporte em Zona de Fibonacci!";
+      } else if (Math.abs(precoAtual - fibo38) <= tolerancia) {
+        pontosCompra += 1;
+        FiboInfo = "🎯 Suporte em Fibo 38.2%";
+      }
+
+      // Validação de Fibonacci para VENDA (Preço subiu até área de resistência Fibo)
+      if (Math.abs(precoAtual - (fundoFibo + amplitude * 0.618)) <= tolerancia) {
+        pontosVenda += 2;
+        FiboInfo = "🎯 Resistência em Zona de Fibonacci!";
+      }
+
+      // --- OUTRAS CONFLUÊNCIAS (MÉDIAS E MOMENTUM) ---
+      // 1. Média Móvel SMA 20
+      const sma20 = historico.slice(-20).reduce((a, b) => a + b, 0) / 20;
+      if (precoAtual > sma20) pontosCompra++; else pontosVenda++;
+
+      // 2. Média Móvel SMA 9
+      const sma9 = historico.slice(-9).reduce((a, b) => a + b, 0) / 9;
+      if (precoAtual > sma9) pontosCompra++; else pontosVenda++;
+
+      // 3. Momentum da vela anterior
+      const ultimoFechamento = historico[historico.length - 2];
+      if (precoAtual > ultimoFechamento) pontosCompra++; else pontosVenda++;
+
+      // 4. Cruzamento/Alinhamento de Médias
+      if (precoAtual > sma20 && sma9 > sma20) pontosCompra++;
+      if (precoAtual < sma20 && sma9 < sma20) pontosVenda++;
+
+      // 5. Força compradora/vendedora recente
+      if (precoAtual > historico[historico.length - 3]) pontosCompra++; else pontosVenda++;
+
+      // --- EXIBIÇÃO DOS RESULTADOS ---
+      const sinalTexto = document.getElementById('sinal-texto');
+      const confNum = document.getElementById('confluencias-num');
+      const fiboStatus = document.getElementById('fibo-status');
+
+      fiboStatus.innerText = FiboInfo;
+
+      // Exige pelo menos 5 de 7 confluências para disparar o sinal
+      if (pontosCompra >= 5) {
+        sinalTexto.innerText = "COMPRAR (CALL)";
+        sinalTexto.className = "text-2xl font-black text-emerald-400 my-3 animate-bounce";
+        confNum.innerText = `${pontosCompra}/7`;
+      } else if (pontosVenda >= 5) {
+        sinalTexto.innerText = "VENDER (PUT)";
+        sinalTexto.className = "text-2xl font-black text-rose-500 my-3 animate-bounce";
+        confNum.innerText = `${pontosVenda}/7`;
+      } else {
+        sinalTexto.innerText = "AGUARDAR SINAL...";
+        sinalTexto.className = "text-xl font-bold text-amber-400 my-3";
+        confNum.innerText = `${Math.max(pontosCompra, pontosVenda)}/7`;
+      }
+    }
+  </script>
+</body>
+</html>
